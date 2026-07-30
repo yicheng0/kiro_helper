@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kiro / Codex / Claude Token 转换工具</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f6fa; color: #1f2430; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #6b7280; font-size: 13px; margin: 0 0 22px; }
+  .card { background: #fff; border: 1px solid #e6e8ee; border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+  .label { font-weight: 600; font-size: 14px; margin-bottom: 10px; }
+  .formats { display: grid; gap: 10px; }
+  .fmt { display: flex; align-items: flex-start; gap: 10px; border: 1px solid #e6e8ee; border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .fmt:hover, .fmt.sel { border-color: #6c5ce7; background: #f3f1ff; }
+  .fmt input { margin-top: 4px; }
+  .code { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; }
+  .use, .hint { display: block; color: #8b90a0; font-size: 12px; margin-top: 2px; }
+  textarea { width: 100%; min-height: 190px; resize: vertical; border: 1px solid #d7dae3; border-radius: 10px; padding: 12px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  textarea[readonly] { background: #fbfbfd; }
+  .row, .btns { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btns { margin-top: 14px; }
+  input[type="text"] { border: 1px solid #d7dae3; border-radius: 8px; padding: 8px 10px; font-size: 13px; min-width: 180px; }
+  button { border: 0; border-radius: 9px; padding: 9px 18px; font-size: 14px; cursor: pointer; font-weight: 600; }
+  button:hover { filter: brightness(.95); }
+  .primary { background: #6c5ce7; color: #fff; }
+  .ghost { background: #eef0f6; color: #414759; }
+  .out-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .stat { font-size: 13px; }
+  .ok { color: #16a34a; }
+  .skip { color: #dc2626; }
+  .errors { margin-top: 12px; font-size: 12.5px; }
+  .errors .e { background: #fff5f5; border: 1px solid #ffd9d9; color: #b42318; border-radius: 8px; padding: 6px 10px; margin-top: 6px; word-break: break-all; }
+  .toast { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: #1f2430; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kiro / Codex / Claude Token 转换工具</h1>
+  <p class="sub">仅在浏览器本地转换，不上传输入内容。支持 Kiro 格式、Codex JSON，以及 Claude 三段或四段卡号文本。</p>
+
+  <div class="card">
+    <div class="label">目标格式</div>
+    <div class="formats" id="formats">
+      <label class="fmt" data-fmt="1"><input type="radio" name="fmt" value="1"><span><span class="code">refreshToken</span><span class="use">Google / GitHub 登录</span></span></label>
+      <label class="fmt" data-fmt="2"><input type="radio" name="fmt" value="2"><span><span class="code">refreshToken----clientId----clientSecret</span><span class="use">AWS 登录</span></span></label>
+      <label class="fmt sel" data-fmt="3"><input type="radio" name="fmt" value="3" checked><span><span class="code">refreshToken----clientId----clientSecret----region</span><span class="use">AWS 登录</span></span></label>
+      <label class="fmt" data-fmt="4"><input type="radio" name="fmt" value="4"><span><span class="code">refreshToken----email</span><span class="use">External IdP 登录</span></span></label>
+      <label class="fmt" data-fmt="5"><input type="radio" name="fmt" value="5"><span><span class="code">apiKey</span><span class="use">Kiro API KEY</span></span></label>
+      <label class="fmt" data-fmt="codex-access"><input type="radio" name="fmt" value="codex-access"><span><span class="code">Codex AccessToken</span><span class="use">从 access_token / accessToken 提取</span></span></label>
+      <label class="fmt" data-fmt="codex-refresh"><input type="radio" name="fmt" value="codex-refresh"><span><span class="code">Codex RefreshToken</span><span class="use">从 refresh_token / refreshToken 提取</span></span></label>
+      <label class="fmt" data-fmt="codex-cookie"><input type="radio" name="fmt" value="codex-cookie"><span><span class="code">Codex RefreshCookie</span><span class="use">从 refresh_cookie / refreshCookie 提取</span></span></label>
+      <label class="fmt" data-fmt="claude-session"><input type="radio" name="fmt" value="claude-session"><span><span class="code">Claude SessionKey</span><span class="use">邮箱----密码----SessionKey，可带第四段附加字段；只输出第三段</span></span></label>
+    </div>
+    <div class="row" style="margin-top:14px;"><label for="region">region 默认值：</label><input type="text" id="region" value="us-east-1"></div>
+  </div>
+
+  <div class="card">
+    <div class="label">输入</div>
+    <textarea id="input" placeholder="粘贴 Kiro Token、Codex JSON，或 Claude 卡号文本"></textarea>
+    <div class="btns"><button class="primary" id="convert">转换</button><button class="ghost" id="clear">清空</button></div>
+  </div>
+
+  <div class="card">
+    <div class="out-head"><div class="label" style="margin:0;">结果</div><div class="stat" id="stat">成功 <b class="ok">0</b> 条 / 跳过 <b class="skip">0</b> 条</div></div>
+    <textarea id="output" readonly placeholder="点击「转换」后显示结果"></textarea>
+    <div class="btns"><button class="primary" id="copy">一键复制</button></div>
+    <div class="errors" id="errors"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="codex-formats.js"></script>
+<script src="claude-formats.js"></script>
+<script>
+(function () {
+  var SEP = "----";
+  var $ = function (id) { return document.getElementById(id); };
+
+  $("formats").addEventListener("change", function () {
+    document.querySelectorAll(".fmt").forEach(function (el) {
+      el.classList.toggle("sel", el.querySelector("input").checked);
+    });
+  });
+
+  function selectedFormat() {
+    var radio = document.querySelector('input[name="fmt"]:checked');
+    return radio ? radio.value : "3";
+  }
+
+  function isCodexFormat(format) { return CodexFormats.isCodexFormat(format); }
+
+  function parseLine(parts) {
+    var fields = { refreshToken: parts[0], apiKey: parts[0] };
+    if (parts.length === 2) fields.email = parts[1];
+    else if (parts.length === 3) { fields.clientId = parts[1]; fields.clientSecret = parts[2]; }
+    else if (parts.length >= 4) { fields.clientId = parts[1]; fields.clientSecret = parts[2]; fields.region = parts[3]; }
+    return fields;
+  }
+
+  function pick(obj, keys) {
+    for (var i = 0; i < keys.length; i++) if (obj[keys[i]] != null && obj[keys[i]] !== "") return obj[keys[i]];
+    return undefined;
+  }
+
+  function fieldsFromJson(obj) {
+    return {
+      refreshToken: pick(obj, ["refreshToken", "refresh_token"]),
+      apiKey: pick(obj, ["apiKey", "api_key", "apikey"]),
+      clientId: pick(obj, ["clientId", "client_id"]),
+      clientSecret: pick(obj, ["clientSecret", "client_secret"]),
+      region: pick(obj, ["region", "authRegion", "apiRegion"]),
+      email: pick(obj, ["email"])
+    };
+  }
+
+  function assemble(format, fields, parts, regionDefault) {
+    if (format === "1") return { value: fields.refreshToken };
+    if (format === "2") {
+      if (!fields.clientId || !fields.clientSecret) return { error: "缺少 clientId / clientSecret，无法生成格式2" };
+      return { value: [fields.refreshToken, fields.clientId, fields.clientSecret].join(SEP) };
+    }
+    if (format === "3") {
+      if (!fields.clientId || !fields.clientSecret) return { error: "缺少 clientId / clientSecret，无法生成格式3" };
+      return { value: [fields.refreshToken, fields.clientId, fields.clientSecret, fields.region || regionDefault].join(SEP) };
+    }
+    if (format === "4") {
+      if (!fields.email) return { error: "缺少 email，无法生成格式4" };
+      return { value: [fields.refreshToken, fields.email].join(SEP) };
+    }
+    if (format === "5") {
+      if (parts && parts.length > 1) return { error: "该 Token 为多字段，无法确定 apiKey" };
+      if (!fields.apiKey) return { error: "缺少 apiKey" };
+      return { value: fields.apiKey };
+    }
+    return { error: "未知格式" };
+  }
+
+  function tryParseJson(text) {
+    var value = text.trim();
+    if (!value || (value[0] !== "{" && value[0] !== "[")) return null;
+    try { value = JSON.parse(value); } catch (error) { return null; }
+    if (Array.isArray(value)) return value.every(function (item) { return item && typeof item === "object"; }) ? value : null;
+    return value && typeof value === "object" ? [value] : null;
+  }
+
+  function convert() {
+    var format = selectedFormat();
+    var region = ($("region").value || "us-east-1").trim();
+    var results = [], errors = [], ok = 0, skip = 0;
+    var jsonItems = tryParseJson($("input").value);
+    if (jsonItems && isCodexFormat(format)) jsonItems = CodexFormats.normalizeCodexAccounts(jsonItems);
+
+    if (jsonItems) {
+      jsonItems.forEach(function (item, index) {
+        var who = "第 " + (index + 1) + " 个账号";
+        if (isCodexFormat(format)) {
+          var codex = CodexFormats.extractCodexToken(format, item);
+          if (codex.error) { skip++; errors.push(who + "：" + codex.error); } else { ok++; results.push(codex.value); }
+          return;
+        }
+        var fields = fieldsFromJson(item);
+        if (!fields.refreshToken && format !== "5") { skip++; errors.push(who + "：缺少 refreshToken"); return; }
+        var assembled = assemble(format, fields, null, region);
+        if (assembled.error) { skip++; errors.push(who + "：" + assembled.error); } else { ok++; results.push(assembled.value); }
+      });
+    } else {
+      if (isCodexFormat(format)) { skip++; errors.push("Codex 提取需要粘贴 JSON 对象或对象数组"); }
+      $("input").value.split(/\r?\n/).forEach(function (raw, index) {
+        var line = raw.trim();
+        if (!line || isCodexFormat(format)) return;
+        if (format === "claude-session") {
+          var claude = ClaudeFormats.extractClaudeSessionKey(line);
+          if (claude.error) { skip++; errors.push("第 " + (index + 1) + " 行：" + claude.error); } else { ok++; results.push(claude.value); }
+          return;
+        }
+        var assembled = assemble(format, parseLine(line.split(SEP)), line.split(SEP), region);
+        if (assembled.error) { skip++; errors.push("第 " + (index + 1) + " 行：" + assembled.error); } else { ok++; results.push(assembled.value); }
+      });
+    }
+    $("output").value = results.join("\n");
+    $("stat").innerHTML = "成功 <b class=\"ok\">" + ok + "</b> 条 / 跳过 <b class=\"skip\">" + skip + "</b> 条" + (jsonItems ? " · JSON 模式" : "");
+    $("errors").innerHTML = "";
+    errors.forEach(function (message) { var div = document.createElement("div"); div.className = "e"; div.textContent = message; $("errors").appendChild(div); });
+  }
+
+  function toast(message) { $("toast").textContent = message; $("toast").classList.add("show"); setTimeout(function () { $("toast").classList.remove("show"); }, 1400); }
+  $("convert").addEventListener("click", convert);
+  $("clear").addEventListener("click", function () { $("input").value = ""; $("output").value = ""; $("errors").innerHTML = ""; $("stat").innerHTML = "成功 <b class=\"ok\">0</b> 条 / 跳过 <b class=\"skip\">0</b> 条"; });
+  $("copy").addEventListener("click", function () {
+    var text = $("output").value;
+    if (!text) { toast("没有可复制的内容"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast("已复制到剪贴板"); });
+    else { $("output").select(); document.execCommand("copy"); toast("已复制到剪贴板"); }
+  });
+})();
+</script>
+</body>
+</html>
