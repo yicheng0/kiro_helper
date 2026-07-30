@@ -1,0 +1,7 @@
+services:
+  kiro-helper:
+    build: .
+    container_name: kiro-helper
+    restart: unless-stopped
+    ports:
+      - "8008:80"

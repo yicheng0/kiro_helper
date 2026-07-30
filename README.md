@@ -17,3 +17,13 @@ node --test tests/*.test.js
 ```
 
 直接打开 `index.html` 即可使用。
+
+## Docker 部署
+
+使用主机端口 `8008`，容器内部仍监听 Nginx 的 `80`：
+
+```sh
+docker compose up -d --build
+```
+
+访问 `http://服务器IP:8008/`。云服务器安全组和系统防火墙需要放行 TCP `8008`；如果通过域名启用 HTTPS，再由 Caddy、Nginx Proxy Manager 或 Cloudflare 处理 `443`。
